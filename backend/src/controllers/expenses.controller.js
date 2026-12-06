@@ -141,3 +141,4 @@ exports.remove = (req, res) => {
   db.prepare('DELETE FROM expenses WHERE id = ? AND user_id = ?').run(owned.id, req.user.id);
   res.json({ message: 'Expense deleted.' });
 };
+
