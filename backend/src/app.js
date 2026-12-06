@@ -22,7 +22,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Protected by the (stub) auth middleware: returns the current user.
+// Protected by the auth middleware: returns the current user.
 app.get('/api/me', authMiddleware, (req, res) => res.json(req.user));
 
 // One line per member, so mounting never causes merge conflicts.
