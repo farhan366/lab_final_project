@@ -3,21 +3,30 @@ import axios from 'axios';
 // Single, centralized API client. Every page imports this instead of calling fetch/axios directly.
 const api = axios.create({ baseURL: '/api' });
 
-// --- Dev user switcher (stub auth) ---
-// The backend stub reads the `x-user-id` header (defaults to user 1 when absent).
-const DEV_USER_KEY = 'devUserId';
-export const getDevUserId = () => localStorage.getItem(DEV_USER_KEY) || '';
-export const setDevUserId = (id) =>
-  id ? localStorage.setItem(DEV_USER_KEY, String(id)) : localStorage.removeItem(DEV_USER_KEY);
+// --- Auth token (Member 1) ---
+const TOKEN_KEY = 'token';
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 api.interceptors.request.use((config) => {
-  const devUserId = getDevUserId();
-  if (devUserId) config.headers['x-user-id'] = devUserId;
-
-  // TODO (Member 1): when real auth lands, send the JWT here instead, e.g.
-  // const token = localStorage.getItem('token');
-  // if (token) config.headers.Authorization = `Bearer ${token}`;
+  const token = getToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+// Any 401 outside the login page (missing/expired/invalid token) => clear session and go to /login.
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    const onLogin = window.location.pathname === '/login';
+    if (err.response?.status === 401 && !onLogin) {
+      const expired = err.response.data?.code === 'TOKEN_EXPIRED';
+      clearToken();
+      window.location.assign(expired ? '/login?expired=1' : '/login');
+    }
+    return Promise.reject(err);
+  }
+);
 
 export default api;
