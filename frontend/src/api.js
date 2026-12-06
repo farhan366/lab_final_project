@@ -1,32 +1,35 @@
-import axios from 'axios';
+import axios from "axios";
 
-// Single, centralized API client. Every page imports this instead of calling fetch/axios directly.
-const api = axios.create({ baseURL: '/api' });
+const api = axios.create({
+  baseURL: "http://localhost:4000/api",
+});
 
-// --- Auth token (Member 1) ---
-const TOKEN_KEY = 'token';
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
-
+// Attach JWT token (Member 1) or fallback dev user ID
 api.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  const token = localStorage.getItem("token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  } else {
+    config.headers["x-user-id"] = getDevUserId();
+  }
   return config;
 });
 
-// Any 401 outside the login page (missing/expired/invalid token) => clear session and go to /login.
+// Redirect to login if session/JWT expires (401)
 api.interceptors.response.use(
-  (res) => res,
-  (err) => {
-    const onLogin = window.location.pathname === '/login';
-    if (err.response?.status === 401 && !onLogin) {
-      const expired = err.response.data?.code === 'TOKEN_EXPIRED';
-      clearToken();
-      window.location.assign(expired ? '/login?expired=1' : '/login');
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem("token");
+      if (window.location.pathname !== "/auth" && window.location.pathname !== "/login") {
+        window.location.href = "/auth";
+      }
     }
-    return Promise.reject(err);
+    return Promise.reject(error);
   }
 );
+
+export const getDevUserId = () => localStorage.getItem("devUserId") || "1";
+export const setDevUserId = (id) => localStorage.setItem("devUserId", String(id));
 
 export default api;
