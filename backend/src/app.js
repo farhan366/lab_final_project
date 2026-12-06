@@ -1,42 +1,50 @@
-const express = require('express');
-const cors = require('cors');
-const db = require('./db');
-const authMiddleware = require('./middleware/auth');
+import axios from "axios";
 
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-// Public: verifies the server and DB connection (works even before seeding).
-app.get('/api/health', (req, res) => {
-  const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
-  res.json({
-    status: 'ok',
-    db: 'connected',
-    counts: {
-      users: count('users'),
-      categories: count('categories'),
-      expenses: count('expenses'),
-      recurring_expenses: count('recurring_expenses'),
-    },
-  });
+const api = axios.create({
+  baseURL: "http://localhost:4000/api",
 });
 
-// Protected by the auth middleware: returns the current user.
-app.get('/api/me', authMiddleware, (req, res) => res.json(req.user));
+export const getToken = () => localStorage.getItem("token");
 
-// One line per member, so mounting never causes merge conflicts.
-app.use('/api/auth', require('./routes/auth.routes')); // Member 1
-app.use('/api/expenses', authMiddleware, require('./routes/expenses.routes')); // Member 2
-app.use('/api/summary', authMiddleware, require('./routes/summary.routes')); // Member 3
-app.use('/api/categories', authMiddleware, require('./routes/categories.routes')); // shared
+export const setToken = (token) => {
+  if (token) {
+    localStorage.setItem("token", token);
+  } else {
+    localStorage.removeItem("token");
+  }
+};
 
-app.use((req, res) => res.status(404).json({ error: 'Not found' }));
+export const clearToken = () => localStorage.removeItem("token");
 
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Internal server error' });
+export const getDevUserId = () => localStorage.getItem("devUserId") || "1";
+
+export const setDevUserId = (id) => {
+  localStorage.setItem("devUserId", String(id));
+};
+
+// Attach JWT token (Member 1) or fallback dev user ID
+api.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  } else {
+    config.headers["x-user-id"] = getDevUserId();
+  }
+  return config;
 });
 
-module.exports = app;
+// Redirect to /login if session/JWT expires (401)
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      clearToken();
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;
